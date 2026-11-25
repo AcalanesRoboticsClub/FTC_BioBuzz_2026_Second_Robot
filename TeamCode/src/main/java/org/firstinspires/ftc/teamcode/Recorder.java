@@ -63,13 +63,13 @@ public class Recorder {
     public boolean playbackXWasPressed;
     public boolean playbackYWasPressed;
     public boolean playbackLeftBumper;
-    public boolean playbackRightBumper;
+    public boolean playbackRightBumperWasPressed;
     public boolean playbackDpadLeftWasPressed;
     public boolean playbackDpadRightWasPressed;
     public boolean playbackDpadUpWasPressed;
     public boolean playbackDpadDownWasPressed;
     public boolean playbackLeftTrigger;
-    public boolean playbackRightTrigger;
+    public boolean playbackRightTriggerWasPressed;
     
     public Recorder(Gamepad gamepad, Runnable playbackCallback, Runnable playbackStoppedCallback) {
         this.gamepad1 = gamepad;
@@ -90,10 +90,10 @@ public class Recorder {
         long2 = ((long) Float.floatToIntBits(gamepad1.right_stick_x) << 32)  | ((gamepad1.aWasPressed() ? 1 : 0) << 30) |
                 ((gamepad1.bWasPressed() ? 1 : 0) << 29) | ((gamepad1.xWasPressed() ? 1 : 0) << 28) |
                 ((gamepad1.yWasPressed() ? 1 : 0) << 27) | ((gamepad1.left_bumper ? 1 : 0) << 26) |
-                ((gamepad1.right_bumper ? 1 : 0) << 25) | ((gamepad1.dpadLeftWasPressed() ? 1 : 0) << 24) |
+                ((gamepad1.rightBumperWasPressed() ? 1 : 0) << 25) | ((gamepad1.dpadLeftWasPressed() ? 1 : 0) << 24) |
                 ((gamepad1.dpadUpWasPressed() ? 1 : 0) << 23) | ((gamepad1.dpadRightWasPressed() ? 1 : 0) << 22) |
                 ((gamepad1.dpadDownWasPressed() ? 1 : 0) << 21) | ((gamepad1.left_trigger > 0 ? 1 : 0) << 20) |
-                ((gamepad1.right_trigger > 0 ? 1 : 0) << 19);
+                ((gamepad1.rightTriggerWasPressed() ? 1 : 0) << 19);
         
         // Record it
         recordingData[recordingIndex++] = long1;
@@ -148,13 +148,13 @@ public class Recorder {
         playbackXWasPressed = (long2 & (1 << 28)) > 0;
         playbackYWasPressed = (long2 & (1 << 27)) > 0;
         playbackLeftBumper = (long2 & (1 << 26)) > 0;
-        playbackRightBumper = (long2 & (1 << 25)) > 0;
+        playbackRightBumperWasPressed = (long2 & (1 << 25)) > 0;
         playbackDpadLeftWasPressed = (long2 & (1 << 24)) > 0;
         playbackDpadUpWasPressed = (long2 & (1 << 23)) > 0;
         playbackDpadRightWasPressed = (long2 & (1 << 22)) > 0;
         playbackDpadDownWasPressed = (long2 & (1 << 21)) > 0;
         playbackLeftTrigger = (long2 & (1 << 20)) > 0;
-        playbackRightTrigger = (long2 & (1 << 19)) > 0;
+        playbackRightTriggerWasPressed = (long2 & (1 << 19)) > 0;
 
         this.playbackCallback.run();
     }

@@ -111,9 +111,9 @@ public class RecordPlaybackOP extends LinearOpMode {
             // Yes, all the fields prefixed with recorder.playback are PUBLIC fields.
             // Yes, this is INTENTIONAL. It avoids the overhead of calling a bunch of getter methods instead.
             // step() method signature: public step(float leftStickX, float leftStickY, float rightStickX, boolean leftBumper, boolean rightBumper, float rightTrigger)
-            robotControl.step(recorder.playbackLeftStickX, recorder.playbackLeftStickY, recorder.playbackRightStickX, recorder.playbackLeftBumper, recorder.playbackRightBumper, recorder.playbackRightTrigger);
+            robotControl.step(recorder.playbackLeftStickX, recorder.playbackLeftStickY, recorder.playbackRightStickX, recorder.playbackLeftBumper, recorder.playbackRightBumperWasPressed, recorder.playbackRightTriggerWasPressed, recorder.playbackXWasPressed);
         } else {
-            robotControl.step(gamepad1.left_stick_x, gamepad1.left_stick_y, gamepad1.right_stick_x, gamepad1.left_bumper, gamepad1.right_bumper, gamepad1.right_trigger > 0);
+            robotControl.step(gamepad1.left_stick_x, gamepad1.left_stick_y, gamepad1.right_stick_x, gamepad1.left_bumper, gamepad1.rightBumperWasPressed(), gamepad1.rightTriggerWasPressed(), gamepad1.xWasPressed());
         }
     }
 
