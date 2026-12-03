@@ -6,6 +6,8 @@ import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 
 import org.firstinspires.ftc.teamcode.RobotControl;
 
+import java.util.Objects;
+
 @TeleOp // This is a TeleOP just for the purpose of recording
 // The AutoOP will only play back
 public class RecordPlaybackOP extends LinearOpMode {
@@ -89,18 +91,21 @@ public class RecordPlaybackOP extends LinearOpMode {
     }
 
     private void stepPostRecording() {
+        robotControl.resetAllPowers();
         if (gamepad1.bWasPressed()) {
             mode = Modes.MENU;
         }
     }
 
     private void stepPostPlayback() {
+        robotControl.resetAllPowers();
         if (gamepad1.aWasPressed()) {
             mode = Modes.MENU;
         }
     }
 
     private void stepPostRepositioning() {
+        robotControl.resetAllPowers();
         if (gamepad1.yWasPressed()) {
             mode = Modes.MENU;
         }
@@ -109,11 +114,11 @@ public class RecordPlaybackOP extends LinearOpMode {
     private void moveBot() {
         if (mode == Modes.PLAYBACK) {
             // Yes, all the fields prefixed with recorder.playback are PUBLIC fields.
-            // Yes, this is INTENTIONAL. It avoids the overhead of calling a bunch of getter methods instead.
+            // Yes, this is INTENTIONAL. It avoids the overhead of calling a bunch of getter methods instead, and it matches with how gamepad1.<property. are all public.
             // step() method signature: public step(float leftStickX, float leftStickY, float rightStickX, boolean leftBumper, boolean rightBumper, float rightTrigger)
-            robotControl.step(recorder.playbackLeftStickX, recorder.playbackLeftStickY, recorder.playbackRightStickX, recorder.playbackLeftBumper, recorder.playbackRightBumperWasPressed, recorder.playbackRightTriggerWasPressed, recorder.playbackXWasPressed);
+            robotControl.step(recorder.playbackLeftStickX, recorder.playbackLeftStickY, recorder.playbackRightStickX, recorder.playbackLeftBumperWasPressed, recorder.playbackLeftTriggerWasPressed, recorder.playbackRightBumperWasPressed, recorder.playbackRightTriggerWasPressed, recorder.playbackDpadUpWasPressed, recorder.playbackDpadDownWasPressed, recorder.playbackXWasPressed);
         } else {
-            robotControl.step(gamepad1.left_stick_x, gamepad1.left_stick_y, gamepad1.right_stick_x, gamepad1.left_bumper, gamepad1.rightBumperWasPressed(), gamepad1.rightTriggerWasPressed(), gamepad1.xWasPressed());
+            robotControl.step(gamepad1.left_stick_x, gamepad1.left_stick_y, gamepad1.right_stick_x, gamepad1.leftBumperWasPressed(), gamepad1.leftTriggerWasPressed(), gamepad1.rightBumperWasPressed(), gamepad1.rightTriggerWasPressed(), gamepad1.dpadUpWasPressed(), gamepad1.dpadDownWasPressed(), gamepad1.xWasPressed());
         }
     }
 
@@ -130,7 +135,10 @@ public class RecordPlaybackOP extends LinearOpMode {
         playbackHasStopped = false;
         recorder = new Recorder(gamepad1, this::moveBot, this::playbackStopped);
 
+        robotControl.preStepLoop();
+
         telemetry.addData("Status", "Initialized");
+        if (!Objects.equals(robotControl.getHardwareMapWarnings(), "")) telemetry.addData("Hardware Map Issues", robotControl.getHardwareMapWarnings());
         telemetry.update();
 
         waitForStart();
