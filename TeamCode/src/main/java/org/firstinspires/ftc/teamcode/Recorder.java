@@ -124,6 +124,10 @@ public class Recorder {
 
     private void stepPlayback() {
         if (recordingData == null || playbackIndex >= recordingIndex || playbackIndex >= recordingData.length - 1) {
+            if (future != null) {
+                future.cancel(false);
+                future = null;
+            }
             if (this.playbackStoppedCallback != null) {
                 this.playbackStoppedCallback.run();
             }
