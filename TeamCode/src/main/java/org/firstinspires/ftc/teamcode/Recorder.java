@@ -73,7 +73,12 @@ public class Recorder {
     
     public Recorder(Gamepad gamepad, Runnable playbackCallback, Runnable playbackStoppedCallback) {
         this.gamepad1 = gamepad;
-        this.scheduler = Executors.newScheduledThreadPool(1);
+        // Use daemon thread factory so background timer threads do not block OpMode shutdown
+        this.scheduler = Executors.newScheduledThreadPool(1, runnable -> {
+            Thread thread = new Thread(runnable, "Recorder-Scheduler");
+            thread.setDaemon(true);
+            return thread;
+        });
         this.playbackCallback = playbackCallback;
         this.playbackStoppedCallback = playbackStoppedCallback;
     }
@@ -157,5 +162,15 @@ public class Recorder {
 
     public boolean stopPlayback() {
         return stopRecording();
+    }
+
+    public void close() {
+        if (future != null) {
+            future.cancel(true);
+            future = null;
+        }
+        if (scheduler != null && !scheduler.isShutdown()) {
+            scheduler.shutdownNow();
+        }
     }
 }

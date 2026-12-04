@@ -128,52 +128,61 @@ public class RecordPlaybackOP extends LinearOpMode {
 
     @Override
     public void runOpMode() throws InterruptedException {
-        robotControl = new RobotControl(hardwareMap);
+        try {
+            robotControl = new RobotControl(hardwareMap);
 
-        mode = Modes.MENU;
+            mode = Modes.MENU;
 
-        playbackHasStopped = false;
-        recorder = new Recorder(gamepad1, this::moveBot, this::playbackStopped);
+            playbackHasStopped = false;
+            recorder = new Recorder(gamepad1, this::moveBot, this::playbackStopped);
 
-        robotControl.preStepLoop();
+            robotControl.preStepLoop();
 
-        telemetry.addData("Status", "Initialized");
-        if (!Objects.equals(robotControl.getHardwareMapWarnings(), "")) telemetry.addData("Hardware Map Issues", robotControl.getHardwareMapWarnings());
-        telemetry.update();
-
-        waitForStart();
-
-        if (isStopRequested()) return;
-
-        // CONTROL LOOP
-        while (opModeIsActive()) {
-            switch (mode) {
-                case MENU:
-                    stepMenu();
-                    break;
-                case RECORDING:
-                    stepRecording();
-                    break;
-                case PLAYBACK:
-                    stepPlayback();
-                    break;
-                case REPOSITION:
-                    stepReposition();
-                    break;
-                case POST_RECORDING:
-                    stepPostRecording();
-                    break;
-                case POST_PLAYBACK:
-                    stepPostPlayback();
-                    break;
-                case POST_REPOSITION:
-                    stepPostRepositioning();
-                    break;
-                default:
-                    telemetry.addData("Status", "ERROR: You are not supposed to see this screen");
-            }
-
+            telemetry.addData("Status", "Initialized");
+            if (!Objects.equals(robotControl.getHardwareMapWarnings(), "")) telemetry.addData("Hardware Map Issues", robotControl.getHardwareMapWarnings());
             telemetry.update();
+
+            waitForStart();
+
+            if (isStopRequested()) return;
+
+            // CONTROL LOOP
+            while (opModeIsActive()) {
+                switch (mode) {
+                    case MENU:
+                        stepMenu();
+                        break;
+                    case RECORDING:
+                        stepRecording();
+                        break;
+                    case PLAYBACK:
+                        stepPlayback();
+                        break;
+                    case REPOSITION:
+                        stepReposition();
+                        break;
+                    case POST_RECORDING:
+                        stepPostRecording();
+                        break;
+                    case POST_PLAYBACK:
+                        stepPostPlayback();
+                        break;
+                    case POST_REPOSITION:
+                        stepPostRepositioning();
+                        break;
+                    default:
+                        telemetry.addData("Status", "ERROR: You are not supposed to see this screen");
+                }
+
+                telemetry.update();
+            }
+        } finally {
+            if (recorder != null) {
+                recorder.close();
+            }
+            if (robotControl != null) {
+                robotControl.resetAllPowers();
+            }
         }
     }
 }
