@@ -177,7 +177,7 @@ public final class TankDrive {
             for (Encoder e : leftEncs) {
                 PositionVelocityPair p = e.getPositionAndVelocity();
                 meanLeftPos += p.position;
-                meanLeftVel += p.velocity;
+                if (p.velocity != null) meanLeftVel += p.velocity;
                 leftReadings.add(p);
             }
             meanLeftPos /= leftEncs.size();
@@ -187,7 +187,7 @@ public final class TankDrive {
             for (Encoder e : rightEncs) {
                 PositionVelocityPair p = e.getPositionAndVelocity();
                 meanRightPos += p.position;
-                meanRightVel += p.velocity;
+                if (p.velocity != null) meanRightVel += p.velocity;
                 rightReadings.add(p);
             }
             meanRightPos /= rightEncs.size();
@@ -267,7 +267,7 @@ public final class TankDrive {
 
         double maxPowerMag = 1;
         for (DualNum<Time> power : wheelVels.all()) {
-            maxPowerMag = Math.max(maxPowerMag, power.value());
+            maxPowerMag = Math.max(maxPowerMag, Math.abs(power.value()));
         }
 
         for (DcMotorEx m : leftMotors) {

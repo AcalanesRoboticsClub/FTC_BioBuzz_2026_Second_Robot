@@ -40,6 +40,9 @@ public class RobotControl {
     private float flywheelMotorPower;
     private String hardwareMapWarnings;
     public RobotControl(HardwareMap hwMap) {
+        // Must be initialized BEFORE the tryGet* calls below, otherwise their warnings get wiped out
+        hardwareMapWarnings = "";
+
         driveMotor0 =      tryGetDcMotor(hwMap, "driveMotor0");
         driveMotor1 =      tryGetDcMotor(hwMap, "driveMotor1");
         driveMotor2 =      tryGetDcMotor(hwMap, "driveMotor2");
@@ -56,8 +59,6 @@ public class RobotControl {
         kickerReversed = false;
         flywheelMotorPower = 0;
         gateServoReversed = false;
-
-        hardwareMapWarnings = "";
     }
 
     public void preStepLoop() { // Anything that needs to run before the loop that calls step()
@@ -80,6 +81,13 @@ public class RobotControl {
         flywheelMotor.ifPresent(motor -> motor.setPower(0));
         kickerMotor.ifPresent(motor -> motor.setPower(0));
         gateServo.ifPresent(servo -> servo.setPower(0));
+
+        intakeOn = false;
+        intakeReversed = false;
+        kickerOn = false;
+        kickerReversed = false;
+        flywheelMotorPower = 0;
+        gateServoReversed = false;
     }
 
     // gamepad1.left_stick_x, gamepad1.left_stick_y, gamepad1.right_stick_x, gamepad1.left_bumper, gamepad1.right_bumper, gamepad1.right_trigger
@@ -94,8 +102,8 @@ public class RobotControl {
         double wheelPower3 = forward + strafe - turn;
 
         double max = Math.max(1.0, Math.max(
-                Math.max(wheelPower0, wheelPower1),
-                Math.max(wheelPower2, wheelPower3)));
+                Math.max(Math.abs(wheelPower0), Math.abs(wheelPower1)),
+                Math.max(Math.abs(wheelPower2), Math.abs(wheelPower3))));
 
         driveMotor0.ifPresent(motor -> motor.setPower(wheelPower0 / max));
         driveMotor1.ifPresent(motor -> motor.setPower(wheelPower1 / max));
@@ -162,8 +170,8 @@ public class RobotControl {
 
         // Flywheel motor
         if (flywheelMotor.isPresent()) {
-            if (dpadUpWasPressed && flywheelMotorPower < 1f) flywheelMotorPower += 0.1f;
-            if (dpadDownWasPressed && flywheelMotorPower > 0f) flywheelMotorPower -= 0.1f;
+            if (dpadUpWasPressed) flywheelMotorPower = Math.min(1f, Math.round((flywheelMotorPower + 0.1f) * 10f) / 10f);
+            if (dpadDownWasPressed) flywheelMotorPower = Math.max(0f, Math.round((flywheelMotorPower - 0.1f) * 10f) / 10f);
 
             flywheelMotor.get().setPower(flywheelMotorPower);
         }
@@ -173,6 +181,7 @@ public class RobotControl {
             if (xWasPressed) gateServoReversed = !gateServoReversed;
             if (gateServoReversed) gateServo.get().setDirection(DcMotorSimple.Direction.REVERSE);
             else gateServo.get().setDirection(DcMotorSimple.Direction.FORWARD);
+            gateServo.get().setPower(0.5);
         }
     }
 
@@ -184,7 +193,7 @@ public class RobotControl {
         try {
             return Optional.of(hwMap.dcMotor.get(motorName));
         } catch (Exception ex) {
-            hardwareMapWarnings += String.format("Motor %s unable to connect", motorName);
+            hardwareMapWarnings += String.format("Motor %s unable to connect; ", motorName);
             return Optional.empty();
         }
     }
@@ -193,7 +202,7 @@ public class RobotControl {
         try {
             return Optional.of(hwMap.crservo.get(servoName));
         } catch (Exception ex) {
-            hardwareMapWarnings += String.format("Servo %s unable to connect", servoName);
+            hardwareMapWarnings += String.format("Servo %s unable to connect; ", servoName);
             return Optional.empty();
         }
     }

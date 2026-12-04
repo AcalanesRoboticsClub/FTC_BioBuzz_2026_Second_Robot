@@ -35,19 +35,27 @@ public class RecordPlaybackOP extends LinearOpMode {
         POST_REPOSITION
     }
 
-    private Modes mode;
-    private boolean playbackHasStopped;
+    // volatile: read/written by both the OpMode thread and the Recorder's scheduler thread
+    private volatile Modes mode;
+    private volatile boolean playbackHasStopped;
 
     private void stepMenu() {
         telemetry.addData("Status", "[Menu] Press (B) to record | Press (A) to play back | Press (Y) to reposition");
         if (gamepad1.bWasPressed()) {
             // recording
-            recorder.startRecording();
             mode = Modes.RECORDING;
+            recorder.startRecording();
         } else if (gamepad1.aWasPressed()) {
             // playback
-            recorder.startPlayback();
-            mode = Modes.PLAYBACK;
+            if (recorder.hasRecording()) {
+                playbackHasStopped = false;
+                mode = Modes.PLAYBACK;
+                if (!recorder.startPlayback()) {
+                    mode = Modes.MENU;
+                }
+            } else {
+                telemetry.addData("Warning", "No recording yet - press (B) to record first");
+            }
         } else if (gamepad1.yWasPressed()) {
             // reposition
             mode = Modes.REPOSITION;
@@ -58,11 +66,7 @@ public class RecordPlaybackOP extends LinearOpMode {
         telemetry.addData("Status", "[Recording] Press (B) to stop");
         moveBot();
         if (gamepad1.bWasPressed()) {
-            if (!recorder.stopRecording()) {
-                telemetry.addData("Status", "Recording could not stop | (B) to continue");
-            } else {
-                telemetry.addData("Status", "Recording stopped | (B) to continue");
-            }
+            recorder.stopRecording();
             mode = Modes.POST_RECORDING;
         }
     }
@@ -71,11 +75,7 @@ public class RecordPlaybackOP extends LinearOpMode {
         telemetry.addData("Status", "[Playback] Press (A) to cancel");
         if (gamepad1.aWasPressed() || playbackHasStopped) {
             playbackHasStopped = false;
-            if (!recorder.stopPlayback()) {
-                telemetry.addData("Status", "Playback could not stop | (A) to continue");
-            } else {
-                telemetry.addData("Status", "Playback stopped | (A) to continue");
-            }
+            recorder.stopPlayback();
             mode = Modes.POST_PLAYBACK;
         }
     }
@@ -85,12 +85,12 @@ public class RecordPlaybackOP extends LinearOpMode {
         moveBot();
         if (gamepad1.yWasPressed()) {
             playbackHasStopped = false;
-            telemetry.addData("Status", "Repositioning stopped | (Y) to continue");
             mode = Modes.POST_REPOSITION;
         }
     }
 
     private void stepPostRecording() {
+        telemetry.addData("Status", "Recording stopped | Press (B) to continue");
         robotControl.resetAllPowers();
         if (gamepad1.bWasPressed()) {
             mode = Modes.MENU;
@@ -98,6 +98,7 @@ public class RecordPlaybackOP extends LinearOpMode {
     }
 
     private void stepPostPlayback() {
+        telemetry.addData("Status", "Playback stopped | Press (A) to continue");
         robotControl.resetAllPowers();
         if (gamepad1.aWasPressed()) {
             mode = Modes.MENU;
@@ -105,6 +106,7 @@ public class RecordPlaybackOP extends LinearOpMode {
     }
 
     private void stepPostRepositioning() {
+        telemetry.addData("Status", "Repositioning stopped | Press (Y) to continue");
         robotControl.resetAllPowers();
         if (gamepad1.yWasPressed()) {
             mode = Modes.MENU;
@@ -118,7 +120,19 @@ public class RecordPlaybackOP extends LinearOpMode {
             // step() method signature: public step(float leftStickX, float leftStickY, float rightStickX, boolean leftBumper, boolean rightBumper, float rightTrigger)
             robotControl.step(recorder.playbackLeftStickX, recorder.playbackLeftStickY, recorder.playbackRightStickX, recorder.playbackLeftBumperWasPressed, recorder.playbackLeftTriggerWasPressed, recorder.playbackRightBumperWasPressed, recorder.playbackRightTriggerWasPressed, recorder.playbackDpadUpWasPressed, recorder.playbackDpadDownWasPressed, recorder.playbackXWasPressed);
         } else {
-            robotControl.step(gamepad1.left_stick_x, gamepad1.left_stick_y, gamepad1.right_stick_x, gamepad1.leftBumperWasPressed(), gamepad1.leftTriggerWasPressed(), gamepad1.rightBumperWasPressed(), gamepad1.rightTriggerWasPressed(), gamepad1.dpadUpWasPressed(), gamepad1.dpadDownWasPressed(), gamepad1.xWasPressed());
+            boolean leftBumper = gamepad1.leftBumperWasPressed();
+            boolean leftTrigger = gamepad1.leftTriggerWasPressed();
+            boolean rightBumper = gamepad1.rightBumperWasPressed();
+            boolean rightTrigger = gamepad1.rightTriggerWasPressed();
+            boolean dpadUp = gamepad1.dpadUpWasPressed();
+            boolean dpadDown = gamepad1.dpadDownWasPressed();
+            boolean xPressed = gamepad1.xWasPressed();
+
+            if (mode == Modes.RECORDING) {
+                recorder.latchControlButtons(leftBumper, leftTrigger, rightBumper, rightTrigger, dpadUp, dpadDown, xPressed);
+            }
+
+            robotControl.step(gamepad1.left_stick_x, gamepad1.left_stick_y, gamepad1.right_stick_x, leftBumper, leftTrigger, rightBumper, rightTrigger, dpadUp, dpadDown, xPressed);
         }
     }
 

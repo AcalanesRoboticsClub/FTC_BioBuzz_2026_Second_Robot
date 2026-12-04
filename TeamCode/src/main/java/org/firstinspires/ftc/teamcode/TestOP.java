@@ -105,7 +105,7 @@ public class TestOP extends LinearOpMode {
      */
     private void applyWheelPower(double power) {
         for (DcMotor motor : driveMotors) {
-            motor.setPower(power);
+            if (motor != null) motor.setPower(power);
         }
     }
 
@@ -120,10 +120,10 @@ public class TestOP extends LinearOpMode {
          * wheelFlag = 0b1100 applies to both front wheels given driveMotors[0] = driveMotor0 and driveMotors[1] = driveMotor1
          * wheelFlag = 0b0010 applies to only the bottom left wheel given driveMotors[0] = driveMotor2 and driveMotors[1] = driveMotor3
          */
-        if ((wheelFlag & 0x8) > 0) driveMotors[0].setPower(wheelPowers[0]);
-        if ((wheelFlag & 0x4) > 0) driveMotors[1].setPower(wheelPowers[1]);
-        if ((wheelFlag & 0x2) > 0) driveMotors[2].setPower(wheelPowers[2]);
-        if ((wheelFlag & 0x1) > 0) driveMotors[3].setPower(wheelPowers[3]);
+        if ((wheelFlag & 0x8) > 0 && driveMotors[0] != null) driveMotors[0].setPower(wheelPowers[0]);
+        if ((wheelFlag & 0x4) > 0 && driveMotors[1] != null) driveMotors[1].setPower(wheelPowers[1]);
+        if ((wheelFlag & 0x2) > 0 && driveMotors[2] != null) driveMotors[2].setPower(wheelPowers[2]);
+        if ((wheelFlag & 0x1) > 0 && driveMotors[3] != null) driveMotors[3].setPower(wheelPowers[3]);
     }
 
     private void setWheelPower(double[] wheelPowers, double turn, double forward, double strafe) {
@@ -132,7 +132,9 @@ public class TestOP extends LinearOpMode {
         wheelPowers[2] = forward - strafe + turn;
         wheelPowers[3] = forward + strafe - turn;
 
-        double max = Math.max(1.0, Math.max(Math.max(wheelPowers[0], wheelPowers[1]), Math.max(wheelPowers[2], wheelPowers[3])));
+        double max = Math.max(1.0, Math.max(
+                Math.max(Math.abs(wheelPowers[0]), Math.abs(wheelPowers[1])),
+                Math.max(Math.abs(wheelPowers[2]), Math.abs(wheelPowers[3]))));
         for (byte i = 0; i < 4; i++) {
             wheelPowers[i] /= max;
         }
@@ -176,28 +178,41 @@ public class TestOP extends LinearOpMode {
     }
 
     private double setShooterPower(boolean increaseSpeedPressed, boolean decreaseSpeedPressed) {
-        double netShooterPower = spinFlywheelMotor.getPower();
-        if (increaseSpeedPressed) netShooterPower = Math.max(0, Math.min(1, netShooterPower + 0.2));
-        if (decreaseSpeedPressed) netShooterPower = Math.max(0, Math.min(1, netShooterPower - 0.2));
+        if (increaseSpeedPressed) shooterPower = Math.min(1.0, Math.round((shooterPower + 0.2) * 10.0) / 10.0);
+        if (decreaseSpeedPressed) shooterPower = Math.max(0.0, Math.round((shooterPower - 0.2) * 10.0) / 10.0);
 
-        return netShooterPower;
+        return shooterPower;
     }
 
     private void applyShooterPower(double netShooterPower) {
+        if (spinFlywheelMotor == null) return;
         if (shooterToggle) spinFlywheelMotor.setPower(netShooterPower);
         else spinFlywheelMotor.setPower(0);
+    }
+
+    /**
+     * Safely looks up a motor. Returns null (and shows a telemetry warning) instead of throwing,
+     * so a missing/unplugged motor does not E-STOP the whole OpMode.
+     */
+    private DcMotor tryGetDcMotor(String motorName) {
+        try {
+            return hardwareMap.dcMotor.get(motorName);
+        } catch (Exception e) {
+            telemetry.addData("Warning", "%s not found in hardware map", motorName);
+            return null;
+        }
     }
 
     @Override
     public void runOpMode() throws InterruptedException { // Main execution function
         // init
-        intakeToShooterMotor = hardwareMap.dcMotor.get("intakeToShooterMotor");
-        spinFlywheelMotor = hardwareMap.dcMotor.get("spinFlywheelMotor");
-        spinIntakeMotor = hardwareMap.dcMotor.get("spinIntakeMotor");
-        driveMotor0 = hardwareMap.dcMotor.get("driveMotor0");
-        driveMotor1 = hardwareMap.dcMotor.get("driveMotor1");
-        driveMotor2 = hardwareMap.dcMotor.get("driveMotor2");
-        driveMotor3 = hardwareMap.dcMotor.get("driveMotor3");
+        intakeToShooterMotor = tryGetDcMotor("intakeToShooterMotor");
+        spinFlywheelMotor = tryGetDcMotor("spinFlywheelMotor");
+        spinIntakeMotor = tryGetDcMotor("spinIntakeMotor");
+        driveMotor0 = tryGetDcMotor("driveMotor0");
+        driveMotor1 = tryGetDcMotor("driveMotor1");
+        driveMotor2 = tryGetDcMotor("driveMotor2");
+        driveMotor3 = tryGetDcMotor("driveMotor3");
 
         driveMotors = new DcMotor[]{driveMotor0, driveMotor1, driveMotor2, driveMotor3};
 
@@ -225,11 +240,11 @@ public class TestOP extends LinearOpMode {
         /*ScheduledExecutorService executor = Executors.newScheduledThreadPool(1);
         Runnable clockTask = this::clockTask;*/
 
-        driveMotor0.setDirection(DcMotor.Direction.REVERSE); // Left motors
-        driveMotor2.setDirection(DcMotor.Direction.REVERSE);
-        driveMotor1.setDirection(DcMotor.Direction.FORWARD); // Right motors
-        driveMotor3.setDirection(DcMotor.Direction.FORWARD);
-        spinFlywheelMotor.setDirection(DcMotorSimple.Direction.REVERSE);
+        if (driveMotor0 != null) driveMotor0.setDirection(DcMotor.Direction.REVERSE); // Left motors
+        if (driveMotor2 != null) driveMotor2.setDirection(DcMotor.Direction.REVERSE);
+        if (driveMotor1 != null) driveMotor1.setDirection(DcMotor.Direction.FORWARD); // Right motors
+        if (driveMotor3 != null) driveMotor3.setDirection(DcMotor.Direction.FORWARD);
+        if (spinFlywheelMotor != null) spinFlywheelMotor.setDirection(DcMotorSimple.Direction.REVERSE);
 
         telemetry.addData("Status", "Initialized");
         telemetry.addData("Estimated flywheel servo rotation", "%.2f", rotationOffset);
@@ -238,6 +253,8 @@ public class TestOP extends LinearOpMode {
         waitForStart();
 
         if (isStopRequested()) return;
+
+        lastLoop = System.nanoTime() / 1000000;
 
         // CONTROL LOOP
         while (opModeIsActive()) {
@@ -274,33 +291,37 @@ public class TestOP extends LinearOpMode {
 
             if (gamepad1.rightBumperWasPressed()) spinIntakeToggle = !spinIntakeToggle;
             if (gamepad1.rightTriggerWasPressed()) spinIntakeDirectionToggle = !spinIntakeDirectionToggle;
-            if (spinIntakeToggle) {
-                if (spinIntakeDirectionToggle) spinIntakeMotor.setDirection(DcMotorSimple.Direction.FORWARD);
-                else spinIntakeMotor.setDirection(DcMotorSimple.Direction.REVERSE);
-                spinIntakeMotor.setPower(1);
-            } else {
-                spinIntakeMotor.setPower(0);
+            if (spinIntakeMotor != null) {
+                if (spinIntakeToggle) {
+                    if (spinIntakeDirectionToggle) spinIntakeMotor.setDirection(DcMotorSimple.Direction.FORWARD);
+                    else spinIntakeMotor.setDirection(DcMotorSimple.Direction.REVERSE);
+                    spinIntakeMotor.setPower(1);
+                } else {
+                    spinIntakeMotor.setPower(0);
+                }
             }
 
-            if (gamepad1.left_bumper || (gamepad1.left_trigger > 0)) {
-                intakeToShooterMotor.setPower(1);
-                if (gamepad1.left_bumper) intakeToShooterMotor.setDirection(DcMotorSimple.Direction.FORWARD);
-                else if (gamepad1.left_trigger > 0) intakeToShooterMotor.setDirection(DcMotorSimple.Direction.REVERSE);
-            } else {
-                intakeToShooterMotor.setPower(0);
+            if (intakeToShooterMotor != null) {
+                if (gamepad1.left_bumper || (gamepad1.left_trigger > 0)) {
+                    intakeToShooterMotor.setPower(1);
+                    if (gamepad1.left_bumper) intakeToShooterMotor.setDirection(DcMotorSimple.Direction.FORWARD);
+                    else if (gamepad1.left_trigger > 0) intakeToShooterMotor.setDirection(DcMotorSimple.Direction.REVERSE);
+                } else {
+                    intakeToShooterMotor.setPower(0);
+                }
             }
 
             telemetry.addData("Status", "the freshman bot held by rubber bands");
             telemetry.addData("Front wheels power L/R", "%.2f/%.2f", wheelPowers[0], wheelPowers[1]);
             telemetry.addData("Back wheels power L/R", "%.2f/%.2f", wheelPowers[2], wheelPowers[3]);
-            telemetry.addData("Shooter power", spinFlywheelMotor.getPower());
+            if (spinFlywheelMotor != null) telemetry.addData("Shooter power", spinFlywheelMotor.getPower());
             telemetry.addData("Intake on?", spinIntakeToggle ? "Yes": "No");
             telemetry.addData("Estimated flywheel servo rotation", "%.2f", rotationOffset);
             telemetry.addData("Flywheel servo control mode", currentFlywheelServoControlMode == FlywheelServoControlMode.USER ? "User" : "Preset");
             if (flywheelServo != null) telemetry.addData("Flywheel servo power", flywheelServo.getPower());
             telemetry.update();
 
-            lastLoop = System.nanoTime() / 1000000;
+            lastLoop = currentLoop;
         }
     }
 }

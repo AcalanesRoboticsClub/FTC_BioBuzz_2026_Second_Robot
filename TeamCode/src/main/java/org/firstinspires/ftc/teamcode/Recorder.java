@@ -37,16 +37,38 @@ public class Recorder {
     private int recordingIndex;
     private int playbackIndex;
     
-    private Gamepad gamepad1;
-    private ScheduledExecutorService scheduler;
+    private final Gamepad gamepad1;
+    private final ScheduledExecutorService scheduler;
 
     private long long1;
     private long long2;
 
-    private Runnable playbackCallback;
-    private Runnable playbackStoppedCallback;
+    private final Runnable playbackCallback;
+    private final Runnable playbackStoppedCallback;
 
+    /*
+     * THREAD SAFETY:
+     * The scheduler thread (stepRecording/stepPlayback) and the OpMode thread (start/stop/close)
+     * both touch `future`, `generation`, `recordingData` and the indices. Every method that does so
+     * is synchronized on this Recorder, so `future` can never be nulled out by one thread between
+     * another thread's null check and its .cancel() call (that race caused an E-STOP NPE).
+     *
+     * `generation` is bumped every time a task is cancelled. Each scheduled task remembers the
+     * generation it was started with and does nothing if it no longer matches, so a tick that was
+     * already waiting on the lock when stop()/close() ran can never drive the robot afterwards.
+     */
     private ScheduledFuture<?> future;
+    private int generation;
+
+    // Latched edge-triggered button presses captured by the OpMode loop during recording so the
+    // OpMode loop and the 30 TPS recorder thread don't steal *WasPressed() events from each other.
+    private boolean latchedLeftBumper;
+    private boolean latchedLeftTrigger;
+    private boolean latchedRightBumper;
+    private boolean latchedRightTrigger;
+    private boolean latchedDpadUp;
+    private boolean latchedDpadDown;
+    private boolean latchedX;
 
     /*
     * These fields are public to avoid the potential overhead of
@@ -83,7 +105,44 @@ public class Recorder {
         this.playbackStoppedCallback = playbackStoppedCallback;
     }
 
-    private void stepRecording() {
+    /**
+     * Records edge-triggered button presses captured on the OpMode thread so they are not lost
+     * between 30 TPS recorder ticks or stolen by competing *WasPressed() reads.
+     */
+    public synchronized void latchControlButtons(
+            boolean leftBumperWasPressed,
+            boolean leftTriggerWasPressed,
+            boolean rightBumperWasPressed,
+            boolean rightTriggerWasPressed,
+            boolean dpadUpWasPressed,
+            boolean dpadDownWasPressed,
+            boolean xWasPressed
+    ) {
+        latchedLeftBumper |= leftBumperWasPressed;
+        latchedLeftTrigger |= leftTriggerWasPressed;
+        latchedRightBumper |= rightBumperWasPressed;
+        latchedRightTrigger |= rightTriggerWasPressed;
+        latchedDpadUp |= dpadUpWasPressed;
+        latchedDpadDown |= dpadDownWasPressed;
+        latchedX |= xWasPressed;
+    }
+
+    private void clearLatchedButtons() {
+        latchedLeftBumper = false;
+        latchedLeftTrigger = false;
+        latchedRightBumper = false;
+        latchedRightTrigger = false;
+        latchedDpadUp = false;
+        latchedDpadDown = false;
+        latchedX = false;
+    }
+
+    public synchronized boolean hasRecording() {
+        return recordingData != null && recordingIndex >= RECORDING_FRAME_SIZE;
+    }
+
+    private synchronized void stepRecording(int taskGeneration) {
+        if (taskGeneration != generation) return; // Stale tick from a stopped/cancelled session
         if (recordingData == null) {
             recordingData = new long[TPS * 30 * RECORDING_FRAME_SIZE];
         }
@@ -92,42 +151,44 @@ public class Recorder {
             recordingData = Arrays.copyOf(recordingData, recordingData.length + (TPS * 30 * RECORDING_FRAME_SIZE));
         }
 
-        // Convert gamepad data to two longs
-        long1 = ((long) Float.floatToIntBits(gamepad1.left_stick_x) << 32) | Float.floatToIntBits(gamepad1.left_stick_y);
-        long2 = ((long) Float.floatToIntBits(gamepad1.right_stick_x) << 32)  | ((gamepad1.aWasPressed() ? 1 : 0) << 30) |
-                ((gamepad1.bWasPressed() ? 1 : 0) << 29) | ((gamepad1.xWasPressed() ? 1 : 0) << 28) |
-                ((gamepad1.yWasPressed() ? 1 : 0) << 27) | ((gamepad1.leftBumperWasPressed() ? 1 : 0) << 26) |
-                ((gamepad1.rightBumperWasPressed() ? 1 : 0) << 25) | ((gamepad1.dpadLeftWasPressed() ? 1 : 0) << 24) |
-                ((gamepad1.dpadUpWasPressed() ? 1 : 0) << 23) | ((gamepad1.dpadRightWasPressed() ? 1 : 0) << 22) |
-                ((gamepad1.dpadDownWasPressed() ? 1 : 0) << 21) | ((gamepad1.leftTriggerWasPressed() ? 1 : 0) << 20) |
-                ((gamepad1.rightTriggerWasPressed() ? 1 : 0) << 19);
-        
+        // Convert gamepad data to two longs.
+        // The low int MUST be masked with 0xFFFFFFFFL, otherwise a negative left_stick_y (stick pushed forward)
+        // gets sign-extended and overwrites the high 32 bits, turning left_stick_x into NaN on playback.
+        // Control buttons come from latched values so we don't steal *WasPressed() from RecordPlaybackOP.
+        long1 = ((long) Float.floatToIntBits(gamepad1.left_stick_x) << 32) | (Float.floatToIntBits(gamepad1.left_stick_y) & 0xFFFFFFFFL);
+        long2 = ((long) Float.floatToIntBits(gamepad1.right_stick_x) << 32)
+                | ((latchedX ? 1 : 0) << 28)
+                | ((latchedLeftBumper ? 1 : 0) << 26)
+                | ((latchedRightBumper ? 1 : 0) << 25)
+                | ((latchedDpadUp ? 1 : 0) << 23)
+                | ((latchedDpadDown ? 1 : 0) << 21)
+                | ((latchedLeftTrigger ? 1 : 0) << 20)
+                | ((latchedRightTrigger ? 1 : 0) << 19);
+        clearLatchedButtons();
+
         // Record it
         recordingData[recordingIndex++] = long1;
         recordingData[recordingIndex++] = long2;
     }
 
-    public void startRecording() {
+    public synchronized void startRecording() {
+        cancelScheduledTask();
+        clearLatchedButtons();
         this.recordingData = new long[TPS * 30 * RECORDING_FRAME_SIZE]; // 30sec worth of recording preallocated
         this.recordingIndex = 0;
-        if (future != null) future.cancel(false);
-        future = scheduler.scheduleWithFixedDelay(this::stepRecording, 0, 1000/TPS, TimeUnit.MILLISECONDS);
+        final int taskGeneration = generation;
+        future = scheduler.scheduleWithFixedDelay(() -> stepRecording(taskGeneration), 0, 1000/TPS, TimeUnit.MILLISECONDS);
     }
 
-    public boolean stopRecording() {
-        if (future != null) {
-            future.cancel(false);
-            future = null;
-        }
+    public synchronized boolean stopRecording() {
+        cancelScheduledTask();
         return true;
     }
 
-    private void stepPlayback() {
+    private synchronized void stepPlayback(int taskGeneration) {
+        if (taskGeneration != generation) return; // Stale tick from a stopped/cancelled session
         if (recordingData == null || playbackIndex >= recordingIndex || playbackIndex >= recordingData.length - 1) {
-            if (future != null) {
-                future.cancel(false);
-                future = null;
-            }
+            cancelScheduledTask();
             if (this.playbackStoppedCallback != null) {
                 this.playbackStoppedCallback.run();
             }
@@ -136,9 +197,9 @@ public class Recorder {
         long1 = recordingData[playbackIndex++];
         long2 = recordingData[playbackIndex++];
 
-        playbackLeftStickX = Float.intBitsToFloat((int) ((long1 & (((long) Math.pow(2, 32)-1) << 32L)) >> 32));
-        playbackLeftStickY = Float.intBitsToFloat((int) (long1 & ((long) Math.pow(2, 32)-1)));
-        playbackRightStickX = Float.intBitsToFloat((int) ((long2 & (((long) Math.pow(2, 32)-1) << 32L)) >> 32));
+        playbackLeftStickX = Float.intBitsToFloat((int) (long1 >>> 32));
+        playbackLeftStickY = Float.intBitsToFloat((int) long1);
+        playbackRightStickX = Float.intBitsToFloat((int) (long2 >>> 32));
         playbackAWasPressed = (long2 & (1 << 30)) > 0;
         playbackBWasPressed = (long2 & (1 << 29)) > 0;
         playbackXWasPressed = (long2 & (1 << 28)) > 0;
@@ -157,24 +218,33 @@ public class Recorder {
         }
     }
 
-    public void startPlayback() {
-        if (recordingData == null || recordingIndex == 0) return;
+    public synchronized boolean startPlayback() {
+        if (!hasRecording()) return false;
+        cancelScheduledTask();
         playbackIndex = 0;
-        if (future != null) future.cancel(false);
-        future = scheduler.scheduleWithFixedDelay(this::stepPlayback, 0, 1000/TPS, TimeUnit.MILLISECONDS);
+        final int taskGeneration = generation;
+        future = scheduler.scheduleWithFixedDelay(() -> stepPlayback(taskGeneration), 0, 1000/TPS, TimeUnit.MILLISECONDS);
+        return true;
     }
 
     public boolean stopPlayback() {
         return stopRecording();
     }
 
-    public void close() {
-        if (future != null) {
-            future.cancel(true);
-            future = null;
-        }
+    public synchronized void close() {
+        cancelScheduledTask();
         if (scheduler != null && !scheduler.isShutdown()) {
             scheduler.shutdownNow();
+        }
+    }
+
+    // Caller MUST hold this Recorder's lock (only called from synchronized methods).
+    private void cancelScheduledTask() {
+        generation++; // Invalidates any tick that is already queued/waiting on the lock
+        ScheduledFuture<?> currentFuture = future; // Local copy: can't become null between check and use
+        future = null;
+        if (currentFuture != null) {
+            currentFuture.cancel(false);
         }
     }
 }

@@ -31,26 +31,46 @@ public class NoOP extends LinearOpMode {
     private DcMotor[] driveMotors;
     private DcMotor intakeToShooterMotor;
     private CRServo flywheelServo;
+
+    // Safe lookups: missing hardware shows a telemetry warning instead of E-STOPping the OpMode
+    private DcMotor tryGetDcMotor(String motorName) {
+        try {
+            return hardwareMap.dcMotor.get(motorName);
+        } catch (Exception e) {
+            telemetry.addData("Warning", "%s not found in hardware map", motorName);
+            return null;
+        }
+    }
+
+    private CRServo tryGetCrServo(String servoName) {
+        try {
+            return hardwareMap.crservo.get(servoName);
+        } catch (Exception e) {
+            telemetry.addData("Warning", "%s not found in hardware map", servoName);
+            return null;
+        }
+    }
+
     @Override
     public void runOpMode() throws InterruptedException { // Main execution function
         // init
-        intakeToShooterMotor = hardwareMap.dcMotor.get("intakeToShooterMotor");
-        spinFlywheelMotor = hardwareMap.dcMotor.get("spinFlywheelMotor");
-        spinIntakeMotor = hardwareMap.dcMotor.get("spinIntakeMotor");
-        driveMotor0 = hardwareMap.dcMotor.get("driveMotor0");
-        driveMotor1 = hardwareMap.dcMotor.get("driveMotor1");
-        driveMotor2 = hardwareMap.dcMotor.get("driveMotor2");
-        driveMotor3 = hardwareMap.dcMotor.get("driveMotor3");
+        intakeToShooterMotor = tryGetDcMotor("intakeToShooterMotor");
+        spinFlywheelMotor = tryGetDcMotor("spinFlywheelMotor");
+        spinIntakeMotor = tryGetDcMotor("spinIntakeMotor");
+        driveMotor0 = tryGetDcMotor("driveMotor0");
+        driveMotor1 = tryGetDcMotor("driveMotor1");
+        driveMotor2 = tryGetDcMotor("driveMotor2");
+        driveMotor3 = tryGetDcMotor("driveMotor3");
 
         driveMotors = new DcMotor[]{driveMotor0, driveMotor1, driveMotor2, driveMotor3};
 
-        flywheelServo = hardwareMap.crservo.get("flywheelServo");
+        flywheelServo = tryGetCrServo("flywheelServo");
 
-        driveMotor0.setDirection(DcMotor.Direction.REVERSE); // Left motors
-        driveMotor2.setDirection(DcMotor.Direction.REVERSE);
-        driveMotor1.setDirection(DcMotor.Direction.FORWARD); // Right motors
-        driveMotor3.setDirection(DcMotor.Direction.FORWARD);
-        spinFlywheelMotor.setDirection(DcMotorSimple.Direction.REVERSE);
+        if (driveMotor0 != null) driveMotor0.setDirection(DcMotor.Direction.REVERSE); // Left motors
+        if (driveMotor2 != null) driveMotor2.setDirection(DcMotor.Direction.REVERSE);
+        if (driveMotor1 != null) driveMotor1.setDirection(DcMotor.Direction.FORWARD); // Right motors
+        if (driveMotor3 != null) driveMotor3.setDirection(DcMotor.Direction.FORWARD);
+        if (spinFlywheelMotor != null) spinFlywheelMotor.setDirection(DcMotorSimple.Direction.REVERSE);
 
         telemetry.addData("Status", "Initialized");
         telemetry.update();
