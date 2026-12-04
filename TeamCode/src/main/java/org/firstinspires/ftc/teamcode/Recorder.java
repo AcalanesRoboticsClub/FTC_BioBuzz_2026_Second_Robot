@@ -79,11 +79,13 @@ public class Recorder {
     }
 
     private void stepRecording() {
-        // Add 30 seconds more time worth of array size if less than 5 seconds remaining left of time
-        if ((recordingData.length - recordingIndex) < (TPS * 5 * RECORDING_FRAME_SIZE)) {
-            recordingData = Arrays.copyOf(recordingData, TPS * 30 * RECORDING_FRAME_SIZE);
+        if (recordingData == null) {
+            recordingData = new long[TPS * 30 * RECORDING_FRAME_SIZE];
         }
-
+        // Expand array size if less than 5 seconds remaining of allocated space
+        if ((recordingData.length - recordingIndex) < (TPS * 5 * RECORDING_FRAME_SIZE)) {
+            recordingData = Arrays.copyOf(recordingData, recordingData.length + (TPS * 30 * RECORDING_FRAME_SIZE));
+        }
 
         // Convert gamepad data to two longs
         long1 = ((long) Float.floatToIntBits(gamepad1.left_stick_x) << 32) | Float.floatToIntBits(gamepad1.left_stick_y);
@@ -103,39 +105,24 @@ public class Recorder {
     public void startRecording() {
         this.recordingData = new long[TPS * 30 * RECORDING_FRAME_SIZE]; // 30sec worth of recording preallocated
         this.recordingIndex = 0;
+        if (future != null) future.cancel(false);
         future = scheduler.scheduleWithFixedDelay(this::stepRecording, 0, 1000/TPS, TimeUnit.MILLISECONDS);
     }
 
     public boolean stopRecording() {
-        future.cancel(false);
+        if (future != null) {
+            future.cancel(false);
+            future = null;
+        }
         return true;
-/*
-        // attempt graceful shutdown
-        scheduler.shutdown();
-
-        try {
-            // if it takes longer than 5 seconds don't do a graceful shutdown
-            if (!scheduler.awaitTermination(5, TimeUnit.SECONDS)) {
-                scheduler.shutdownNow(); 
-                
-                // wait 5 sec for tasks to respond to being interrupted
-                if (!scheduler.awaitTermination(5, TimeUnit.SECONDS)) {
-                    // pool did not terminate
-                    return false;
-                }
-            }
-            return true;
-        } catch (InterruptedException ie) {
-            // recancel if current thread also interrupted
-            scheduler.shutdownNow();
-            Thread.currentThread().interrupt();
-            return true;
-        }*/
     }
 
     private void stepPlayback() {
-        if (playbackIndex > recordingIndex) {
-            this.playbackStoppedCallback.run();
+        if (recordingData == null || playbackIndex >= recordingIndex || playbackIndex >= recordingData.length - 1) {
+            if (this.playbackStoppedCallback != null) {
+                this.playbackStoppedCallback.run();
+            }
+            return;
         }
         long1 = recordingData[playbackIndex++];
         long2 = recordingData[playbackIndex++];
@@ -156,11 +143,15 @@ public class Recorder {
         playbackLeftTriggerWasPressed = (long2 & (1 << 20)) > 0;
         playbackRightTriggerWasPressed = (long2 & (1 << 19)) > 0;
 
-        this.playbackCallback.run();
+        if (this.playbackCallback != null) {
+            this.playbackCallback.run();
+        }
     }
 
     public void startPlayback() {
+        if (recordingData == null || recordingIndex == 0) return;
         playbackIndex = 0;
+        if (future != null) future.cancel(false);
         future = scheduler.scheduleWithFixedDelay(this::stepPlayback, 0, 1000/TPS, TimeUnit.MILLISECONDS);
     }
 
