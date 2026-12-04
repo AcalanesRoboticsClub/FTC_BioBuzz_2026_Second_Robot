@@ -91,6 +91,7 @@ public class TestOP extends LinearOpMode {
     private boolean spinIntakeDirectionToggle;
     private boolean shooterToggle;
     private boolean intakeToShooterDirectionToggle;
+    private boolean flywheelServoPresetToggle;
 
     enum FlywheelServoControlMode {
         USER,
@@ -200,7 +201,11 @@ public class TestOP extends LinearOpMode {
 
         driveMotors = new DcMotor[]{driveMotor0, driveMotor1, driveMotor2, driveMotor3};
 
-        //flywheelServo = hardwareMap.crservo.get("flywheelServo");
+        try {
+            flywheelServo = hardwareMap.crservo.get("flywheelServo");
+        } catch (Exception e) {
+            telemetry.addData("Warning", "flywheelServo not found in hardware map");
+        }
 
         wheelPowers = new double[]{ 0, 0, 0, 0 };
         shooterPower = 0.5;
@@ -215,6 +220,7 @@ public class TestOP extends LinearOpMode {
         spinIntakeDirectionToggle = true;
         shooterToggle = false;
         intakeToShooterDirectionToggle = false;
+        flywheelServoPresetToggle = false;
 
         /*ScheduledExecutorService executor = Executors.newScheduledThreadPool(1);
         Runnable clockTask = this::clockTask;*/
@@ -248,7 +254,20 @@ public class TestOP extends LinearOpMode {
 
             // TODO REMOVE THIS ONCE THE STOPS ARE TUNED
             if (gamepad1.leftBumperWasPressed()) rotationLimitsApplied = !rotationLimitsApplied;
-            //applyFlywheelServoPower(setFlywheelServoPower(/*gamepad1.dpadUpWasPressed()*/ false, /*gamepad1.dpadDownWasPressed()*/ false, gamepad1.dpad_left, gamepad1.dpad_right));
+
+            boolean xPressed = gamepad1.xWasPressed();
+            if (xPressed) {
+                flywheelServoPresetToggle = !flywheelServoPresetToggle;
+            }
+
+            if (flywheelServo != null) {
+                applyFlywheelServoPower(setFlywheelServoPower(
+                    xPressed && !flywheelServoPresetToggle, // Preset DOWN (Pollen)
+                    xPressed && flywheelServoPresetToggle,  // Preset UP (Nectar)
+                    gamepad1.dpad_left,
+                    gamepad1.dpad_right
+                ));
+            }
 
             if (gamepad1.bWasPressed()) shooterToggle = !shooterToggle;
             applyShooterPower(setShooterPower(gamepad1.dpadUpWasPressed(), gamepad1.dpadDownWasPressed()));
@@ -271,12 +290,6 @@ public class TestOP extends LinearOpMode {
                 intakeToShooterMotor.setPower(0);
             }
 
-            if (gamepad1.xWasPressed()) {
-                intakeToShooterDirectionToggle = !intakeToShooterDirectionToggle;
-                if (intakeToShooterDirectionToggle) intakeToShooterMotor.setDirection(DcMotorSimple.Direction.FORWARD);
-                else intakeToShooterMotor.setDirection(DcMotorSimple.Direction.REVERSE);
-            }
-
             telemetry.addData("Status", "the freshman bot held by rubber bands");
             telemetry.addData("Front wheels power L/R", "%.2f/%.2f", wheelPowers[0], wheelPowers[1]);
             telemetry.addData("Back wheels power L/R", "%.2f/%.2f", wheelPowers[2], wheelPowers[3]);
@@ -284,7 +297,7 @@ public class TestOP extends LinearOpMode {
             telemetry.addData("Intake on?", spinIntakeToggle ? "Yes": "No");
             telemetry.addData("Estimated flywheel servo rotation", "%.2f", rotationOffset);
             telemetry.addData("Flywheel servo control mode", currentFlywheelServoControlMode == FlywheelServoControlMode.USER ? "User" : "Preset");
-           // telemetry.addData("Flywheel servo power",flywheelServo.getPower());
+            if (flywheelServo != null) telemetry.addData("Flywheel servo power", flywheelServo.getPower());
             telemetry.update();
 
             lastLoop = System.nanoTime() / 1000000;
